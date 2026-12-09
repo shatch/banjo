@@ -29,7 +29,7 @@ const ALL_CONFIG_KEYS = [
   'NOTIFICATION_CHANNEL', 'NOTIFY_TO_PHONE_NUMBER', 'NOTIFY_FROM_PHONE_NUMBER', 'PUSHOVER_APP_TOKEN', 'PUSHOVER_USER_KEY', 'PUSHOVER_DEVICE',
   'TASK_WEBHOOK_URL', 'TASK_WEBHOOK_SECRET', 'TASK_WEBHOOK_TOKEN', 'OUTCOME_SUMMARY_VIA',
   'MCP_API_KEY', 'MCP_AGENT_API_KEY', 'TOOL_TIMEOUT_MS', 'LOG_TRANSCRIPTS',
-  'INBOUND_BOOKING_ENABLED', 'BUSINESS_HOURS_DAYS', 'BUSINESS_HOURS_START', 'BUSINESS_HOURS_END',
+  'INBOUND_BOOKING_ENABLED', 'INBOUND_MODE', 'INBOUND_SCREEN_DIGEST_HOUR', 'BUSINESS_HOURS_DAYS', 'BUSINESS_HOURS_START', 'BUSINESS_HOURS_END',
   'INBOUND_DEFAULT_DURATION_MINUTES', 'INBOUND_MAX_LOOKAHEAD_DAYS', 'ASSISTANT_PRINCIPAL_NAME', 'DISCLOSURE_LINE', 'RECORD_CALLS', 'RECORDING_RETENTION_DAYS',
   'TRANSFER_ENABLED', 'TRANSFER_TO_PHONE_NUMBER', 'TRANSFER_FALLBACK_MESSAGE', 'TRANSFER_MODE', 'HOLD_MAX_MINUTES',
   'MAX_CALLS_PER_NUMBER_PER_DAY', 'CALL_CAP_BUSINESS_NUMBERS', 'CALL_CAP_BUSINESS_MAX',
@@ -392,6 +392,29 @@ describe('config: env schema', () => {
     expect(config.BUSINESS_HOURS_END).toBe(17);
     expect(config.INBOUND_DEFAULT_DURATION_MINUTES).toBe(30);
     expect(config.INBOUND_MAX_LOOKAHEAD_DAYS).toBe(14);
+  });
+
+  it('defaults INBOUND_MODE to booking and the screening digest to 8 PM', async () => {
+    setEnv({});
+    const { config } = await import('../src/config/index.js');
+    expect(config.INBOUND_MODE).toBe('booking');
+    expect(config.INBOUND_SCREEN_DIGEST_HOUR).toBe(20);
+  });
+
+  it.each([
+    ['off', undefined],
+    ['', 20],
+    ['7', 7],
+    ['0', 0],
+  ])('reads INBOUND_SCREEN_DIGEST_HOUR=%j as %j', async (value, expected) => {
+    setEnv({ INBOUND_SCREEN_DIGEST_HOUR: value });
+    const { config } = await import('../src/config/index.js');
+    expect(config.INBOUND_SCREEN_DIGEST_HOUR).toBe(expected);
+  });
+
+  it.each(['24', '-1', 'evening'])('rejects INBOUND_SCREEN_DIGEST_HOUR=%j', async (value) => {
+    setEnv({ INBOUND_SCREEN_DIGEST_HOUR: value });
+    await expect(import('../src/config/index.js')).rejects.toThrow();
   });
 
   it('applies TWILIO_WEBHOOK_VALIDATION_ENABLED default (on) when unset', async () => {

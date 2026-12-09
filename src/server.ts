@@ -334,10 +334,10 @@ app.post('/telephony/twilio/inbound', async (c) => {
     // in it ever does, the catch below still rolls the registration back rather
     // than latching isAnyCallActive() to true for the life of the process.
     const { contactId, greetingContext } = await resolveCallerContext(from);
-    const inboundCall = await createInboundCall({ twilioCallSid: callSid, callerPhoneNumber: from, contactId });
     // INBOUND_MODE=screen takes messages for calls the principal didn't
     // answer: no booking, no transfer, no recent-call context.
     const screening = config.INBOUND_MODE === 'screen';
+    const inboundCall = await createInboundCall({ twilioCallSid: callSid, callerPhoneNumber: from, contactId, screened: screening });
     // Only a caller recognized from contacts can be put through to the
     // principal (#66); resolveCallerContext fails closed to no match.
     const transferAllowed = !screening && contactId !== undefined;
