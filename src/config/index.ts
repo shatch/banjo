@@ -295,6 +295,12 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    // What an answered inbound call is for, once INBOUND_BOOKING_ENABLED lets
+    // Banjo answer at all. 'booking' is the public booking line. 'screen'
+    // answers calls the principal didn't take (their carrier forwards
+    // unanswered calls to Banjo's number): it finds out who is calling and
+    // why, passes a message on, and ends unwanted calls. It books nothing.
+    INBOUND_MODE: z.enum(['booking', 'screen']).default('booking'),
     // Comma-separated day-of-week numbers a caller can book into, 0 (Sunday)
     // through 6 (Saturday) — matches the numbering Date#getUTCDay() and
     // src/lib/timezone.ts's getZonedParts().weekday both already use, so

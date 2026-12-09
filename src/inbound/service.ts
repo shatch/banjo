@@ -36,7 +36,7 @@ export async function createInboundCall(input: { twilioCallSid: string; callerPh
   return row;
 }
 
-export async function updateInboundCall(id: string, patch: Partial<Pick<InboundCall, 'status'>>): Promise<InboundCall> {
+export async function updateInboundCall(id: string, patch: Partial<Pick<InboundCall, 'status' | 'screenResult'>>): Promise<InboundCall> {
   const [row] = await db
     .update(inboundCalls)
     .set({ ...patch, updatedAt: new Date() })
