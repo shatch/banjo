@@ -1,9 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { contacts } from '../contacts/schema.js';
 import { callAttemptStatusEnum } from '../tasks/schema.js';
 
 export const inboundBookingStatusEnum = pgEnum('inbound_booking_status', ['active', 'rescheduled', 'cancelled']);
+
+/** How a screened call (INBOUND_MODE=screen) ended: a message taken, or an unwanted call ended. Null when neither tool ran. */
+export const inboundScreenResultEnum = pgEnum('inbound_screen_result', ['message', 'unwanted']);
 
 /**
  * One row per inbound phone call to the public booking line. Deliberately
@@ -28,6 +31,16 @@ export const inboundCalls = pgTable('inbound_calls', {
   // the booking security boundary stays callerPhoneNumber, unchanged.
   contactId: uuid('contact_id').references(() => contacts.id),
   status: callAttemptStatusEnum('status').notNull().default('connecting'),
+  // Set only on a screened call, by take_message_and_end_call or
+  // end_unwanted_call (src/inbound/screening.ts), so a trial can count what
+  // arrives. Null on the booking line, and on a call that ended without either.
+  screenResult: inboundScreenResultEnum('screen_result'),
+  // True for a call answered in INBOUND_MODE=screen, so the daily digest
+  // (src/inbound/screenDigest.ts) counts screened calls only, hang-ups
+  // included, and never the booking line's.
+  screened: boolean('screened').notNull().default(false),
+  // When the daily digest reported this call. Null until then.
+  digestedAt: timestamp('digested_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

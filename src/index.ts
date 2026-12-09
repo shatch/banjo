@@ -13,6 +13,7 @@ import { startOrchestrationPoller } from './tasks/orchestrator.js';
 import { loadOwnerProfile } from './tasks/ownerProfile.js';
 import { startRecordingRetentionSweeper } from './recordings/retention.js';
 import { startTranscriptRetentionSweeper } from './transcripts/service.js';
+import { startScreenDigestScheduler } from './inbound/screenDigest.js';
 
 logger.info({ nodeEnv: config.NODE_ENV, voiceAiProvider: config.VOICE_AI_PROVIDER }, 'Starting ea');
 
@@ -60,3 +61,4 @@ if (config.CONTACTS_PROVIDER === 'google') startGoogleContactsSyncPoller();
 else if (config.CONTACTS_PROVIDER === 'carddav') startCardDavContactsSyncPoller();
 startTranscriptRetentionSweeper();
 startRecordingRetentionSweeper();
+startScreenDigestScheduler();

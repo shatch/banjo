@@ -3,6 +3,7 @@ import type { CalendarProvider } from '../calendar/types.js';
 import type { CallSessionOptions } from '../session/callSession.js';
 import type { TelephonyProvider } from '../telephony/providers/types.js';
 import { updateInboundCall } from './service.js';
+import { screeningTools } from './screening.js';
 import { inboundToolsFor } from './tools.js';
 import type { InboundCall } from './schema.js';
 import type { InboundCallContext } from './types.js';
@@ -23,8 +24,10 @@ export function buildInboundCallSessionOptions(params: {
   frontendSystemPrompt?: string;
   /** Whether this caller may be transferred to the principal (#66): a recognized contact. */
   transferAllowed: boolean;
+  /** INBOUND_MODE=screen: take a message or end an unwanted call, with no booking or transfer tools. */
+  screening?: boolean;
 }): CallSessionOptions<InboundCallContext> {
-  const { inboundCall, callerPhoneNumber, telephony, calendar, systemPrompt, frontendSystemPrompt, transferAllowed } = params;
+  const { inboundCall, callerPhoneNumber, telephony, calendar, systemPrompt, frontendSystemPrompt, transferAllowed, screening = false } = params;
 
   return {
     // Twilio's own CallSid — the id every TelephonyProvider method is keyed
@@ -35,7 +38,7 @@ export function buildInboundCallSessionOptions(params: {
     telephony,
     systemPrompt,
     frontendSystemPrompt,
-    tools: inboundToolsFor({ transferAllowed }),
+    tools: screening ? screeningTools : inboundToolsFor({ transferAllowed }),
     greetOnConnect: true,
 
     async beginCall() {

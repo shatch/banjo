@@ -7,6 +7,7 @@ import { createCalendarProvider } from './calendar/factory.js';
 import { config } from './config/index.js';
 import { buildInboundCallSessionOptions } from './inbound/callSessionAdapter.js';
 import { resolveCallerContext } from './inbound/callerContext.js';
+import { buildScreeningFrontendPrompt, buildScreeningSystemPrompt } from './inbound/screening.js';
 import { isFullyAttested, recentOutboundCalls } from './inbound/recentCalls.js';
 import { createInboundCall } from './inbound/service.js';
 import { buildInboundFrontendPrompt, buildInboundSystemPrompt } from './inbound/systemPrompt.js';
@@ -306,7 +307,10 @@ app.post('/telephony/twilio/inbound', async (c) => {
   }
   const callSid = typeof body.CallSid === 'string' ? body.CallSid : '';
   const from = typeof body.From === 'string' ? body.From : '';
-  logger.info({ callSid, from }, 'inbound call webhook received');
+  // ForwardedFrom is set when a carrier forwarded the call here (screening
+  // relies on conditional call forwarding), when the carrier passes it on.
+  const forwarded = typeof body.ForwardedFrom === 'string' && body.ForwardedFrom !== '';
+  logger.info({ callSid, from, forwarded }, 'inbound call webhook received');
 
   if (!callSid) {
     // A CallSid-less POST can't be a real Twilio webhook — registering it
@@ -330,14 +334,17 @@ app.post('/telephony/twilio/inbound', async (c) => {
     // in it ever does, the catch below still rolls the registration back rather
     // than latching isAnyCallActive() to true for the life of the process.
     const { contactId, greetingContext } = await resolveCallerContext(from);
-    const inboundCall = await createInboundCall({ twilioCallSid: callSid, callerPhoneNumber: from, contactId });
+    // INBOUND_MODE=screen takes messages for calls the principal didn't
+    // answer: no booking, no transfer, no recent-call context.
+    const screening = config.INBOUND_MODE === 'screen';
+    const inboundCall = await createInboundCall({ twilioCallSid: callSid, callerPhoneNumber: from, contactId, screened: screening });
     // Only a caller recognized from contacts can be put through to the
     // principal (#66); resolveCallerContext fails closed to no match.
-    const transferAllowed = contactId !== undefined;
+    const transferAllowed = !screening && contactId !== undefined;
     // A caller returning one of Banjo's calls gets that call (#129): only a
     // recognized caller's own, only with a caller ID the carrier fully
     // attests (it can be spoofed), and the lookup fails closed to none.
-    const recentCalls = contactId !== undefined && isFullyAttested(body.StirVerstat) ? await recentOutboundCalls(contactId) : [];
+    const recentCalls = !screening && contactId !== undefined && isFullyAttested(body.StirVerstat) ? await recentOutboundCalls(contactId) : [];
 
     // Fire-and-forget, matching src/tasks/orchestrator.ts's triggerOrchestration
     // pattern — a phone call runs for real wall-clock minutes, and this HTTP
@@ -352,9 +359,12 @@ app.post('/telephony/twilio/inbound', async (c) => {
         callerPhoneNumber: from,
         telephony: createTelephonyProvider(),
         calendar,
-        systemPrompt: buildInboundSystemPrompt(greetingContext, { transferAllowed, recentCalls }),
-        frontendSystemPrompt: buildInboundFrontendPrompt(greetingContext, { transferAllowed, recentCalls }),
+        systemPrompt: screening ? buildScreeningSystemPrompt(greetingContext) : buildInboundSystemPrompt(greetingContext, { transferAllowed, recentCalls }),
+        frontendSystemPrompt: screening
+          ? buildScreeningFrontendPrompt(greetingContext)
+          : buildInboundFrontendPrompt(greetingContext, { transferAllowed, recentCalls }),
         transferAllowed,
+        screening,
       }),
     );
     session.start().catch((err) => logger.error({ err, callSid }, 'Inbound call session failed'));

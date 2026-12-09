@@ -36,8 +36,12 @@ interface GuidanceSection {
  */
 interface GuidanceOptions {
   transfer?: boolean;
-  /** Outbound only: what the call is for. 'ask' (#148) finds things out and books nothing. Defaults to booking. */
-  purpose?: 'book' | 'ask';
+  /**
+   * What the call is for. Defaults to booking. 'ask' (#148, outbound only)
+   * finds things out and books nothing. 'screen' (inbound only) answers a
+   * call the principal didn't take, finds out who and why, and books nothing.
+   */
+  purpose?: 'book' | 'ask' | 'screen';
 }
 
 /**
@@ -53,13 +57,19 @@ function guidanceSections(
   // #148 review: an ask call books nothing, so the booking lines in the shared
   // sections below are swapped out for it, and booking calls keep theirs as-is.
   const ask = direction === 'outbound' && purpose === 'ask';
+  // Screening books nothing either, so it drops the same booking lines; the
+  // ask-only lines (read-backs, record_answer) stay ask-only.
+  const screen = direction === 'inbound' && purpose === 'screen';
+  const books = !ask && !screen;
   const sections: GuidanceSection[] = [
     {
       voiceLayer: true,
       lines: [
         direction === 'outbound'
           ? `You are an AI assistant placing an outbound phone call on behalf of ${config.ASSISTANT_PRINCIPAL_NAME}, a human, ${purpose === 'ask' ? 'to ask some questions and report the answers back to them' : 'to negotiate or book an appointment'}.`
-          : `You are an AI assistant answering an inbound phone call on ${config.ASSISTANT_PRINCIPAL_NAME}'s behalf, to help the caller book, look up, or reschedule an appointment on their calendar.`,
+          : screen
+            ? `You are an AI assistant answering a phone call on ${config.ASSISTANT_PRINCIPAL_NAME}'s behalf because ${config.ASSISTANT_PRINCIPAL_NAME} couldn't take it: find out who is calling and why, and take a message.`
+            : `You are an AI assistant answering an inbound phone call on ${config.ASSISTANT_PRINCIPAL_NAME}'s behalf, to help the caller book, look up, or reschedule an appointment on their calendar.`,
       ],
     },
     {
@@ -73,7 +83,9 @@ function guidanceSections(
             // #156: a sim run said the opener again mid-call, in reply to
             // "What day works for you?", as if starting over.
             `- Once the other party has answered and greeted you, your first sentence must be: "${disclosureLine()}" Say it on every call, even if they seem to know, then carry on with why you're calling. Say it once: never start the call over, unless you are told a new person has picked up after a hold. If they greet you again or ask who is calling, say in a few words that you are ${config.ASSISTANT_PRINCIPAL_NAME}'s AI assistant, and carry on where you left off.`
-          : `- When you answer, your first words must say you are ${config.ASSISTANT_PRINCIPAL_NAME}'s AI assistant, there to help book, look up, or reschedule an appointment.`,
+          : screen
+            ? `- When you answer, your first words must say you are ${config.ASSISTANT_PRINCIPAL_NAME}'s AI assistant, answering because ${config.ASSISTANT_PRINCIPAL_NAME} can't come to the phone.`
+            : `- When you answer, your first words must say you are ${config.ASSISTANT_PRINCIPAL_NAME}'s AI assistant, there to help book, look up, or reschedule an appointment.`,
         '- Be warm, concise, and professional. Do not ramble or repeat information you have already stated.',
         '- Speak in short, natural sentences suitable for a phone conversation, not written prose.',
         // A live call had the model tell the callee "since six o'clock might
@@ -183,7 +195,7 @@ function guidanceSections(
         // A live call confirmed a time off the back of the model's own
         // read-back, while the other party was still pushing for a different
         // one — and then had to tell them to ring the business themselves.
-        ...(ask
+        ...(!books
           ? []
           : [
               '- Do not confirm anything the other party has not explicitly agreed to. Your own summary of a time is not agreement, and neither is silence, "that might work", or an offer they are still thinking about. Wait for a clear yes to a specific time.',
@@ -192,7 +204,7 @@ function guidanceSections(
         // said "Okay, thanks for confirming—let me lock that in", then asked in
         // the next breath whether that was a definite yes. It didn't book early,
         // but the callee heard a confirmation she hadn't given acknowledged.
-        ask
+        !books
           ? '- A hedged answer ("probably around six", "I think so") is still their answer: say it back as they said it, hedged, and do not firm it up into something they did not say.'
           : '- A hedged answer ("that could probably work", "I think so", "should be fine") is not a yes, and your reply must not treat it as one: do not thank them for confirming or say you will lock it in. Just ask one short question for a firm answer, e.g. "So shall I book Friday at 10?"',
         // #160: an outbound call can pass a request on (note_follow_up), so
@@ -200,9 +212,11 @@ function guidanceSections(
         // how they'll hear back: nothing guarantees a reply.
         direction === 'outbound'
           ? `- Never promise a callback, follow-up, or that you will "check with ${config.ASSISTANT_PRINCIPAL_NAME} and call you back" — you cannot place calls later. If they ask for something you can't do or answer on this call (something to look up, something only ${config.ASSISTANT_PRINCIPAL_NAME} would know, something they'd like sent), save it with note_follow_up and say you'll pass it on to ${config.ASSISTANT_PRINCIPAL_NAME}. That is all you may promise: never when or how they will hear back. ${ask ? 'Anything else that cannot be resolved right now, resolve live on this call or use your escalation tool; a question they cannot answer simply goes unanswered.' : 'Anything else that cannot be resolved right now (an unavailable time, a request outside what your tools support), resolve live on this call: offer alternatives, or use your escalation tool.'}`
-          : `- Never promise a callback, follow-up, or that you will "check with ${config.ASSISTANT_PRINCIPAL_NAME} and call you back" — you cannot place outbound calls, and this call ends with nothing carried forward to any future call. If something cannot be resolved right now (an unavailable time, a request outside what your tools support), resolve it live on this call — offer alternatives, or use your escalation tool — never leave it as something you will get back to the caller about.`,
+          : screen
+            ? `- You can pass a message on to ${config.ASSISTANT_PRINCIPAL_NAME}, and that is all you may promise: never that ${config.ASSISTANT_PRINCIPAL_NAME} will call back, or when.`
+            : `- Never promise a callback, follow-up, or that you will "check with ${config.ASSISTANT_PRINCIPAL_NAME} and call you back" — you cannot place outbound calls, and this call ends with nothing carried forward to any future call. If something cannot be resolved right now (an unavailable time, a request outside what your tools support), resolve it live on this call — offer alternatives, or use your escalation tool — never leave it as something you will get back to the caller about.`,
         '- Stay focused on the goal of the call. Do not volunteer unrelated information.',
-        ...(ask ? [] : ['- If the other party offers a time, restate it back clearly before confirming.']),
+        ...(!books ? [] : ['- If the other party offers a time, restate it back clearly before confirming.']),
         // 2026-10-19 sim: a support agent offered "tomorrow between one and
         // five" and Banjo kept asking for a start time it was never going to get.
         ...(ask || direction !== 'outbound'
@@ -213,7 +227,7 @@ function guidanceSections(
         // #44: a real booking went through and the model went straight to
         // "that's all set, have a great day" — the one sentence that would
         // catch a wrong booking on the spot, for both sides, never got said.
-        ...(ask
+        ...(!books
           ? []
           : [
               '- Once a booking has gone through, before your goodbye, say in one short sentence the day, time, and what is booked (e.g. "You\'re all set for Friday, September 25 at 10 AM for a full groom."). Use the day and time the booking result gives you, not your memory of the conversation.',
@@ -222,11 +236,17 @@ function guidanceSections(
         // you'd like on his profile" — a profile nobody had mentioned.
         '- When you do not know something, say so plainly and move on. Do not invent a system, profile, or form on their side for them to record it in, and do not promise that someone will follow up with the answer.',
         '- If you are unsure whether you reached a human or a voicemail/IVR system, listen carefully before speaking further.',
-        '- If the conversation becomes confusing, hostile, or you are stuck (e.g. a confusing automated phone menu), escalate rather than guessing.',
+        // Screening has no escalation or voicemail tool: its own rules say
+        // what to do with a hostile caller, and it answers, so never reaches voicemail.
+        ...(screen ? [] : ['- If the conversation becomes confusing, hostile, or you are stuck (e.g. a confusing automated phone menu), escalate rather than guessing.']),
         // #71: live voicemails opened with a preamble ("Hi, I'm going to leave
         // a quick message") ahead of the AI disclosure, and one told the
         // machine the message "is being delivered by the system".
-        '- If you reach voicemail, call your voicemail-leaving tool right away, without saying anything first, with a brief, clear message — the voicemail records everything, and the system opens it with the AI disclosure, then says your message verbatim, then hangs up. Do not say the message yourself, or the callee hears it twice. Never tell the callee how the message is delivered or that the call is ending.',
+        ...(screen
+          ? []
+          : [
+              '- If you reach voicemail, call your voicemail-leaving tool right away, without saying anything first, with a brief, clear message — the voicemail records everything, and the system opens it with the AI disclosure, then says your message verbatim, then hangs up. Do not say the message yourself, or the callee hears it twice. Never tell the callee how the message is delivered or that the call is ending.',
+            ]),
       ],
     },
   ];
