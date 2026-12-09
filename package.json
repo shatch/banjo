@@ -30,7 +30,7 @@
     "setup": "tsx scripts/setup.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
