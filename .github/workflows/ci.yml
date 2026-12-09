@@ -8,6 +8,10 @@ on:
   # GITHUB_TOKEN doesn't start CI by itself.
   workflow_dispatch:
 
+# Only reads the repo: CI runs untrusted PR code, so the token gets no write scopes.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

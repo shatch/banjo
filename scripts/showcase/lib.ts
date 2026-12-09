@@ -105,7 +105,8 @@ export function transcriptOf(log: LogEntry[], questions: string[] = []): Line[] 
   return lines;
 }
 
-const cell = (text: string): string => text.replace(/\|/g, '\\|');
+// Backslashes first, or a trailing one would escape the pipe escape that follows it.
+const cell = (text: string): string => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 export function renderPick(pick: Pick, lines: Line[]): string {
   const quoted = lines.map((line) => {
