@@ -34,7 +34,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
-    "fast-xml-parser": "^5.11.2",
+    "fast-xml-parser": "^5.12.1",
     "googleapis": "^178.0.0",
     "hono": "^4.13.14",
     "libphonenumber-js": "^1.13.15",
