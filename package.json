@@ -40,7 +40,7 @@
     "libphonenumber-js": "^1.13.19",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0",
-    "postgres": "^3.4.5",
+    "postgres": "^4.3.0",
     "twilio": "^5.4.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
